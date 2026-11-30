@@ -11,7 +11,8 @@
   --accent: #eb6834;       /* categorical slot 2: orange (selection / passes out) */
   --in: #2a78d6;           /* passes in */
   --link: #b9b8b2;
-  --guide: #c9c8c2;
+  --guide: #a9a8a2;
+  --cross: #3a3936;
   --todo-bg: #fff3c4;
   --font: "Inter", system-ui, -apple-system, sans-serif;
   --serif: "Source Serif 4", Georgia, serif;
@@ -30,7 +31,8 @@
     --accent: #d95926;
     --in: #3987e5;
     --link: #55544f;
-    --guide: #4a4945;
+    --guide: #6a6964;
+    --cross: #d6d5cf;
     --todo-bg: #4a3f12;
   }
 }
@@ -38,7 +40,7 @@
   color-scheme: dark;
   --bg: #141413; --surface: #1a1a19; --border: #2e2e2c; --text: #f0efec;
   --text-2: #c3c2b7; --muted: #8f8e88; --grid: #262624; --dot: #3987e5;
-  --accent: #d95926; --in: #3987e5; --link: #55544f; --guide: #4a4945; --todo-bg: #4a3f12;
+  --accent: #d95926; --in: #3987e5; --link: #55544f; --guide: #6a6964; --cross: #d6d5cf; --todo-bg: #4a3f12;
 }
 
 * { box-sizing: border-box; }
@@ -80,6 +82,62 @@ h3 { font-size: 17px; margin: 28px 0 6px; }
 .hook, .roadmap { padding-top: 24px; }
 .writeup { margin-top: 64px; padding-top: 32px; border-top: 1px solid var(--border); }
 .writeup h2 { font-size: 22px; }
+
+/* ---------- primer (basketball for newcomers) ---------- */
+.primer {
+  margin-top: 40px; padding-top: 32px; padding-bottom: 8px;
+  border-top: 1px solid var(--border);
+}
+.primer-tag {
+  display: inline-block; margin: 0 0 10px; padding: 3px 10px; border-radius: 999px;
+  background: var(--dot); color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
+}
+.primer h3 { font-size: 18px; margin-top: 28px; }
+.primer .skip { font-size: 14px; color: var(--muted); margin: -4px 0 0; }
+
+.pass-flow {
+  margin: 8px 0 8px; display: grid; grid-template-columns: 220px minmax(0, 1fr);
+  gap: 14px 22px; align-items: stretch; max-width: 900px;
+}
+.pf-start, .pf-out {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; font-size: 14px;
+}
+.pf-start { justify-content: center; border-width: 2px; border-color: var(--text-2); position: relative; }
+.pf-start::after {   /* arrow from the pass into the outcomes */
+  content: "→"; position: absolute; right: -19px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); font-size: 18px;
+}
+.pf-icon { color: var(--dot); font-size: 20px; line-height: 1; }
+.pf-start span:last-child, .pf-out span { color: var(--text-2); }
+.pf-outcomes { display: grid; gap: 8px; }
+.pf-out em { font-style: normal; font-size: 13px; color: var(--muted); margin-top: 4px; }
+.pf-out b { color: var(--text); }
+.pf-miss { border-left: 4px solid var(--guide); }
+.pf-make { border-left: 4px solid var(--dot); }
+.pass-flow figcaption { grid-column: 1 / -1; font-size: 14px; color: var(--text-2); max-width: 720px; }
+@media (max-width: 640px) {
+  .pass-flow { grid-template-columns: 1fr; }
+  .pf-start::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -24px; transform: translateX(-50%); }
+  .pf-outcomes { margin-top: 10px; }
+}
+
+.glossary {
+  margin: 4px 0 0; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.glossary > div {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 14px; display: flex; flex-direction: column;
+}
+.glossary dt { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+.glossary dd { margin: 0; font-size: 14px; color: var(--text-2); line-height: 1.5; }
+.glossary dd.typ {
+  margin-top: auto; padding-top: 8px; font-size: 13px; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.glossary dd.typ span { color: var(--text); font-weight: 600; }
+.glossary dd.typ:has(span:empty) { display: none; }
 
 /* ---------- controls ---------- */
 .controls {
@@ -128,17 +186,62 @@ h3 { font-size: 17px; margin: 28px 0 6px; }
 .grid line { stroke: var(--grid); }
 .grid path { display: none; }
 .axis-label { fill: var(--text-2); font: 500 12px var(--font); }
-.guide { stroke: var(--guide); stroke-dasharray: 3 4; fill: none; }
+/* Line types: conversion guides are dotted (background), the 100% ceiling is
+   dashed, and the median crosshair is solid with a halo so it reads above the dots. */
+.guide { stroke: var(--guide); stroke-width: 1.5; stroke-dasharray: 0.5 4; stroke-linecap: round; fill: none; }
+.guide.guide-full { stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 7 4; stroke-linecap: butt; }
 .guide-label { fill: var(--muted); font: 11px var(--font); }
-.median { stroke: var(--muted); stroke-dasharray: 2 3; opacity: 0.7; }
-.median-label { fill: var(--muted); font: 11px var(--font); }
+.median { stroke: var(--cross); stroke-width: 1.5; }
+.median-halo { stroke: var(--surface); stroke-width: 5; stroke-opacity: 0.85; }
+.median-label { fill: var(--cross); font: 600 11px var(--font); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.cross-center { fill: var(--surface); stroke: var(--cross); stroke-width: 2.5; }
+.cross-label { fill: var(--cross); font: 700 11px var(--font); letter-spacing: 0.02em; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
 
-.dot { fill: var(--dot); fill-opacity: 0.5; stroke: var(--surface); stroke-width: 1; transition: fill-opacity 0.15s; }
+.dot { fill: var(--dot); fill-opacity: 0.38; stroke: var(--surface); stroke-width: 0.75; transition: fill-opacity 0.15s; }
 .dot.hot { fill-opacity: 1; }
+.dot.leader { fill-opacity: 0.95; stroke: var(--text); stroke-width: 1.75; }
 .dot.selected { fill: var(--accent); fill-opacity: 1; stroke: var(--surface); stroke-width: 2; }
 .dot-hit { fill: transparent; cursor: pointer; }
-.dot-label { fill: var(--text); font: 600 11px var(--font); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; pointer-events: none; }
+.dot-label { fill: var(--text); font: 700 11.5px var(--font); paint-order: stroke; stroke: var(--surface); stroke-width: 3.5px; pointer-events: none; }
 .dot-label.selected { fill: var(--accent); }
+.label-leader { stroke: var(--muted); stroke-width: 1; }
+
+.chart-legend {
+  display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 4px 8px 6px;
+  font-size: 12px; color: var(--text-2);
+}
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend svg { display: block; width: auto; overflow: visible; }
+
+/* ---------- top-5 panel ---------- */
+.viz-main { display: grid; gap: 14px; min-width: 0; }
+.leaders h4 { margin: 0 0 4px; font-size: 16px; }
+.leaders-head p { margin: 0 0 12px; color: var(--text-2); max-width: 70ch; }
+.leaders-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.leaders-list button {
+  all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
+  display: grid; grid-template-columns: 26px minmax(140px, 1.1fr) 90px 2fr; gap: 4px 12px; align-items: baseline;
+  padding: 7px 10px; border-radius: 8px; border: 1px solid transparent;
+}
+.leaders-list button:hover, .leaders-list button:focus-visible { background: var(--bg); border-color: var(--border); }
+.leaders-list li.selected button { border-color: var(--accent); }
+.leaders-list .rank {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--dot); color: #fff; font-weight: 700; font-size: 12px; align-self: center;
+}
+.leaders-list small { color: var(--muted); font-weight: 400; }
+.leaders-list .val { font-variant-numeric: tabular-nums; font-weight: 700; }
+.leaders-list .why { color: var(--text-2); font-size: 13px; }
+@media (max-width: 700px) {
+  .leaders-list button { grid-template-columns: 26px 1fr auto; }
+  .leaders-list .why { grid-column: 2 / -1; }
+}
+
+.tooltip .tt-badge { display: inline-block; margin: 2px 0 6px; padding: 1px 6px; border-radius: 4px; background: var(--dot); color: #fff; font-size: 11px; font-weight: 600; }
+
+/* ---------- network: full width, notes in a strip below ---------- */
+.viz-row.stacked { grid-template-columns: 1fr; }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 28px; }
 
 .net-link { fill: none; stroke: var(--link); stroke-opacity: 0.75; transition: stroke-opacity 0.15s, stroke 0.15s; cursor: pointer; }
 .net-link.out { stroke: var(--accent); stroke-opacity: 0.95; }

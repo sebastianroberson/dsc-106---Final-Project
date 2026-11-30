@@ -32,6 +32,147 @@
       </p>
     </section>
 
+    <!-- PRIMER: basketball + data for newcomers ---------------------------->
+    <section class="primer" id="primer" aria-labelledby="primer-title">
+      <div class="prose">
+        <p class="primer-tag">New to basketball? Start here</p>
+        <h2 id="primer-title">What this data is about</h2>
+        <p class="skip">Already a fan? <a href="#beyond">Skip to the first chart ↓</a></p>
+
+        <h3>The game in one minute</h3>
+        <p>
+          Basketball is played by two teams of five players on the court at a time. A team scores by
+          throwing the ball through the other team's hoop: 2 points for most shots, 3 for shots from
+          far away (behind the <em>three-point line</em>), and 1 for each <em>free throw</em>, an
+          uncontested shot awarded after a foul. The team with the ball is on <em>offense</em> and
+          keeps it until it scores, misses and loses the rebound, or gives the ball away.
+        </p>
+        <p>
+          A player can only move the ball two ways: <strong>dribbling</strong> (bouncing it while
+          moving) or <strong>passing</strong> it to a teammate. Five defenders try to stay close to
+          the five offensive players, so the easiest shots usually come when a pass reaches a
+          teammate the defense left open. A player who keeps finding open teammates is said to have
+          great <strong>court vision</strong>. That's the skill this project tries to measure.
+        </p>
+
+        <h3>Where the numbers come from</h3>
+        <p>
+          The <strong>NBA</strong> is the top professional league in North America: 30 teams, each
+          playing 82 games in the <em>regular season</em> (October to April). Games last 48 minutes,
+          and coaches swap players in and out, so a team's regular players (its
+          <strong>rotation</strong>) each play somewhere between about 12 and 38 minutes a night.
+        </p>
+        <p>
+          Every NBA arena has cameras in the ceiling (a system called Second Spectrum) that record
+          where every player and the ball are, 25 times a second. From that footage the league counts
+          things a human scorekeeper never tracked: every pass, who caught it, and what that player
+          did next. Our data covers the <strong>2025–26 regular season</strong> and the
+          <span data-count="players">452</span> players who appeared in at least 20 games. All of the
+          stats are <strong>per-game averages</strong>, so "8 assists" means 8 assists in a typical game.
+        </p>
+
+        <h3>What happens after a pass</h3>
+        <p>Every pass ends one of three ways, and each way gets counted differently:</p>
+      </div>
+
+      <figure class="pass-flow" aria-label="Diagram of how a pass is counted depending on what the receiver does">
+        <div class="pf-start">
+          <span class="pf-icon" aria-hidden="true">⟶</span>
+          <strong>A player passes</strong>
+          <span>to a teammate</span>
+        </div>
+        <div class="pf-outcomes">
+          <div class="pf-out">
+            <strong>The teammate doesn't shoot</strong>
+            <span>They dribble, wait, or pass again.</span>
+            <em>Counted as: a pass</em>
+          </div>
+          <div class="pf-out pf-miss">
+            <strong>The teammate shoots and misses</strong>
+            <span>The pass created a shot, but no points.</span>
+            <em>Counted as: a pass + a <b>potential assist</b></em>
+          </div>
+          <div class="pf-out pf-make">
+            <strong>The teammate shoots and scores</strong>
+            <span>The pass created points.</span>
+            <em>Counted as: a pass + a potential assist + an <b>assist</b></em>
+          </div>
+        </div>
+        <figcaption>
+          The second and third outcomes can follow the exact same pass. Whether it becomes an
+          <b>assist</b> depends on the <em>shooter</em>, not the passer. That's why we look at
+          potential assists too.
+        </figcaption>
+      </figure>
+
+      <div class="prose">
+        <h3>Every stat on this page, in plain language</h3>
+        <p class="hint">"Typical" is the median among the players shown by default (those who play at least 20 minutes a game): half of them are above it and half below.</p>
+      </div>
+
+      <dl class="glossary">
+        <div>
+          <dt>Passes made</dt>
+          <dd>How many times a player passes the ball in a game. Measures how involved they are, not how good the passes are.</dd>
+          <dd class="typ">Typical: <span data-median="PASSES_MADE"></span></dd>
+        </div>
+        <div>
+          <dt>Potential assists</dt>
+          <dd>Passes after which the receiver shoots right away, whether the shot goes in or not. The best measure here of how many chances a player creates.</dd>
+          <dd class="typ">Typical: <span data-median="POTENTIAL_AST"></span></dd>
+        </div>
+        <div>
+          <dt>Assists</dt>
+          <dd>Passes that lead directly to a made basket. The traditional passing stat, found in every box score (the standard stat sheet for a game).</dd>
+          <dd class="typ">Typical: <span data-median="AST"></span></dd>
+        </div>
+        <div>
+          <dt>Teammate conversion</dt>
+          <dd>Assists ÷ potential assists: the share of the shots a player sets up that teammates actually make. It mostly reflects the <em>teammates'</em> shooting.</dd>
+          <dd class="typ">Typical: <span data-median="CONVERSION"></span></dd>
+        </div>
+        <div>
+          <dt>Secondary (hockey) assists</dt>
+          <dd>The pass <em>before</em> the assist: passing to the teammate who then makes the scoring pass. Rewards ball movement that sets up the setup.</dd>
+          <dd class="typ">Typical: <span data-median="SECONDARY_AST"></span></dd>
+        </div>
+        <div>
+          <dt>Points created by assists</dt>
+          <dd>Points scored on a player's assists. A pass to a 3-point shooter creates 3, to a close-range shot 2.</dd>
+          <dd class="typ">Typical: <span data-median="AST_POINTS_CREATED"></span></dd>
+        </div>
+        <div>
+          <dt>Shots created per 100 passes</dt>
+          <dd>Potential assists for every 100 passes. Separates players who pass a lot from players whose passes tend to <em>lead somewhere</em>.</dd>
+          <dd class="typ">Typical: <span data-median="POT_AST_PER_100_PASSES"></span></dd>
+        </div>
+        <div>
+          <dt>Assist %</dt>
+          <dd>Of the baskets teammates score while a player is on the court, the share that player assisted.</dd>
+          <dd class="typ">Typical: <span data-median="AST_PCT"></span></dd>
+        </div>
+        <div>
+          <dt>Usage %</dt>
+          <dd>How much of the team's offense ends with this player (by shooting, drawing free throws, or losing the ball) while they're on the court. High-usage players have the ball a lot.</dd>
+          <dd class="typ">Typical: <span data-median="USG_PCT"></span></dd>
+        </div>
+        <div>
+          <dt>Turnovers</dt>
+          <dd>Times a player loses the ball to the other team, for example a pass that gets intercepted. The risk that comes with attempting hard passes.</dd>
+          <dd class="typ">Typical: <span data-median="TOV"></span></dd>
+        </div>
+        <div>
+          <dt>Minutes per game</dt>
+          <dd>How long a player is on the court in a typical game (out of 48). The first chart hides players under 20 minutes by default so short bench appearances don't crowd it.</dd>
+          <dd class="typ">Typical: <span data-median="MIN"></span></dd>
+        </div>
+        <div>
+          <dt>Rotation player</dt>
+          <dd>In the pass network, a player who averages at least 12 minutes a game, enough to be a regular part of the team's offense.</dd>
+        </div>
+      </dl>
+    </section>
+
     <!-- VIZ 1 ------------------------------------------------------------->
     <section class="viz-section" id="beyond">
       <div class="prose">
@@ -41,6 +182,11 @@
           Each dot below is one player. If teammates made every shot a player set up, the dot would
           sit on the 100% line. Dots far to the right but low create plenty of good looks for
           teammates who don't finish them.
+        </p>
+        <p>
+          The solid <strong>crosshair</strong> marks the league-median player. Dots up and to the right of
+          it beat the typical rotation player on both stats. The five numbered, ringed dots are the
+          league leaders in the y-axis stat. The panel under the chart explains why each one is there.
         </p>
         <p class="hint">Hover a dot for details, click it to follow that player through the page, or switch the axes to compare other passing stats.</p>
       </div>
@@ -54,7 +200,10 @@
       </div>
 
       <div class="viz-row">
-        <figure class="chart" id="scatter" aria-label="Scatter plot of player passing statistics"></figure>
+        <div class="viz-main">
+          <figure class="chart" id="scatter" aria-label="Scatter plot of player passing statistics"></figure>
+          <div class="card leaders" id="leaders" aria-live="polite"></div>
+        </div>
         <aside class="card" id="player-card" aria-live="polite"></aside>
       </div>
     </section>
@@ -75,10 +224,10 @@
       <div class="controls" role="group" aria-label="Network controls">
         <label>Team <select id="team-select"></select></label>
         <label>Player on this team <select id="team-player" disabled></select></label>
-        <label>Hide links under <input id="link-min" type="range" min="0" max="10" step="0.5" value="2" /><output id="link-min-out">2.0</output>&nbsp;passes/game</label>
+        <label>Hide links under <input id="link-min" type="range" min="0" max="10" step="0.5" value="3" /><output id="link-min-out">3.0</output>&nbsp;passes/game</label>
       </div>
 
-      <div class="viz-row">
+      <div class="viz-row stacked">
         <figure class="chart" id="network-chart" aria-label="Team passing network"></figure>
         <aside class="card" id="network-notes" aria-live="polite"></aside>
       </div>
