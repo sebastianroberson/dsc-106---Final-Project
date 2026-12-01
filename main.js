@@ -22,6 +22,8 @@ const state = {
   selected: null,  // PLAYER_ID
   team: null,      // team abbreviation shown in the network
   linkMin: 3,
+  shotReceiver: null,  // shooter index highlighted in the shot map
+  weights: {},         // builder: metric key -> weight 0..3
 };
 
 const tooltip = d3.select("#tooltip");
@@ -533,6 +535,369 @@ function drawNetworkNotes(nodes, allLinks, nodeById) {
     </div>`);
 }
 
+/* ------------------------------------------------ viz 3: playmaker builder */
+
+// Each stat becomes a percentile within the pool; the score is their weighted
+// average, so it always reads 0–100. Colors follow the metric (slot m0..m5),
+// never its rank, so turning a slider off doesn't repaint the others.
+const BUILDER_MIN_MPG = 20;
+const BUILDER_TOP = 12;
+const BUILDER_METRICS = [
+  { key: "POTENTIAL_AST",          group: "Volume",  label: "Shots created",       help: "Potential assists per game" },
+  { key: "AST",                    group: "Volume",  label: "Assists",             help: "Made baskets off their passes" },
+  { key: "SECONDARY_AST",          group: "Volume",  label: "Hockey assists",      help: "The pass before the assist" },
+  { key: "POT_AST_PER_100_PASSES", group: "Quality", label: "Shots per 100 passes", help: "How often a pass leads to a shot" },
+  { key: "AST_TO",                 group: "Quality", label: "Assists per turnover", help: "Creating without giving the ball away" },
+  { key: "CONVERSION",             group: "Quality", label: "Teammate conversion", help: "Mostly measures the teammates' shooting" },
+].map((m, i) => ({ ...m, i, fmt: METRICS[m.key]?.fmt ?? d3.format(".2f") }));
+const PRESETS = [
+  { name: "Box score",     w: { AST: 3 } },
+  { name: "Court vision",  w: { POTENTIAL_AST: 3, POT_AST_PER_100_PASSES: 2, AST_TO: 1 } },
+  { name: "Ball movement", w: { SECONDARY_AST: 3, POT_AST_PER_100_PASSES: 2, POTENTIAL_AST: 1 } },
+  { name: "Even mix",      w: Object.fromEntries(BUILDER_METRICS.map(m => [m.key, 1])) },
+];
+const presetWeights = p => Object.fromEntries(BUILDER_METRICS.map(m => [m.key, p.w[m.key] || 0]));
+
+let builder = null;   // { pool, pct: Map(id -> {key: percentile}), astRank: Map(id -> rank) }
+
+const ordinal = n => {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+
+function initBuilder() {
+  const pool = players.filter(d => d.MIN >= BUILDER_MIN_MPG);
+  const pct = new Map(pool.map(d => [d.PLAYER_ID, {}]));
+  for (const m of BUILDER_METRICS) {
+    const vals = pool.map(d => d[m.key]).sort(d3.ascending);
+    for (const d of pool) {   // ties share the middle of their range; min → 0, max → 100
+      const lo = d3.bisectLeft(vals, d[m.key]), hi = d3.bisectRight(vals, d[m.key]);
+      pct.get(d.PLAYER_ID)[m.key] = ((lo + hi - 1) / 2) / (vals.length - 1) * 100;
+    }
+  }
+  const astRank = new Map(pool.map(d => [d.PLAYER_ID, pool.filter(o => o.AST > d.AST).length + 1]));
+  builder = { pool, pct, astRank };
+  state.weights = presetWeights(PRESETS[1]);
+  d3.selectAll("[data-builder='pool']").text(pool.length);
+
+  const box = d3.select("#builder-weights");
+  box.html(`
+    <h4>Your weights</h4>
+    <div class="presets" role="group" aria-label="Presets"></div>
+    <div class="weight-groups"></div>
+    <p class="weights-note">0 turns a stat off. The presets leave teammate conversion off,
+      since it mostly reflects how well teammates shoot.</p>`);
+  box.select(".presets").selectAll("button").data(PRESETS).join("button")
+    .attr("type", "button").text(p => p.name)
+    .on("click", (event, p) => { state.weights = presetWeights(p); syncWeights(); drawBuilder(); });
+  const grp = box.select(".weight-groups").selectAll("div").data(d3.groups(BUILDER_METRICS, m => m.group))
+    .join("div").attr("class", "wgroup");
+  grp.append("h5").text(([g]) => g);
+  const lab = grp.selectAll("label").data(([, ms]) => ms).join("label").attr("class", "weight");
+  lab.append("span").attr("class", m => `swatch m${m.i}`).attr("aria-hidden", true);
+  lab.append("span").attr("class", "wlabel").html(m => `${m.label}<small>${m.help}</small>`);
+  lab.append("output");
+  lab.append("input").attr("type", "range").attr("min", 0).attr("max", 3).attr("step", 1)
+    .attr("aria-label", m => `${m.label} weight`)
+    .on("input", function (event, m) { state.weights[m.key] = +this.value; syncWeights(); drawBuilder(); });
+  syncWeights();
+}
+
+function syncWeights() {
+  const box = d3.select("#builder-weights");
+  box.selectAll("label.weight input").property("value", m => state.weights[m.key]);
+  box.selectAll("label.weight output").text(m => (state.weights[m.key] ? `×${state.weights[m.key]}` : "off"));
+  box.selectAll("label.weight").classed("off", m => !state.weights[m.key]);
+  box.selectAll(".presets button")
+    .classed("active", p => BUILDER_METRICS.every(m => (p.w[m.key] || 0) === state.weights[m.key]))
+    .attr("aria-pressed", p => BUILDER_METRICS.every(m => (p.w[m.key] || 0) === state.weights[m.key]));
+}
+
+function drawBuilder() {
+  const fig = d3.select("#builder-chart");
+  const summary = d3.select("#builder-summary");
+  const active = BUILDER_METRICS.filter(m => state.weights[m.key] > 0);
+  const W = d3.sum(active, m => state.weights[m.key]);
+  if (!W) {
+    fig.selectAll("*").remove();
+    fig.html(`<div class="empty">Turn up at least one slider to rank the players.</div>`);
+    summary.text("");
+    return;
+  }
+
+  const scored = builder.pool.map(d => {
+    const p = builder.pct.get(d.PLAYER_ID);
+    let acc = 0;
+    const segs = active.map(m => {
+      const v = (state.weights[m.key] * p[m.key]) / W;
+      const seg = { m, x0: acc, x1: acc + v, pct: p[m.key] };
+      acc += v;
+      return seg;
+    });
+    return { d, score: acc, segs, astRank: builder.astRank.get(d.PLAYER_ID) };
+  }).sort((a, b) => b.score - a.score || d3.ascending(a.d.PLAYER_NAME, b.d.PLAYER_NAME));
+  // Competition ranking (ties share a rank), the same rule as the assist ranks
+  scored.forEach((s, i) => {
+    s.rank = i > 0 && Math.abs(s.score - scored[i - 1].score) < 1e-9 ? scored[i - 1].rank : i + 1;
+  });
+
+  // Summary: who leads, and how much the list differs from the assist leaderboard
+  const top10 = scored.slice(0, 10);
+  const risers = top10.filter(s => s.astRank > 10);
+  const jump = d3.greatest(risers, s => s.astRank - s.rank);
+  const boxOnly = active.length === 1 && active[0].key === "AST";
+  summary.html(boxOnly
+    ? `This is the box-score view: the ranking simply follows assists, with <strong>${scored[0].d.PLAYER_NAME}</strong> on top.`
+    : `With these weights, <strong>${scored[0].d.PLAYER_NAME}</strong> ranks first.
+       ${risers.length ? `${risers.length} of the top 10 ${risers.length === 1 ? "isn't" : "aren't"} in the top 10 for assists;
+       the biggest climber is <strong>${jump.d.PLAYER_NAME}</strong>, #${jump.rank} here but #${jump.astRank} in assists.`
+       : "The top 10 is the same set of players as the assist leaders, in a different order."}`);
+
+  let rows = scored.slice(0, BUILDER_TOP);
+  const sel = scored.find(s => s.d.PLAYER_ID === state.selected);
+  const extra = sel && sel.rank > BUILDER_TOP ? sel : null;
+  if (extra) rows = [...rows, extra];
+
+  const width = Math.max(320, fig.node().clientWidth - 16);
+  const narrow = width < 520;
+  const rowH = 30, top = 30, gapExtra = extra ? 24 : 0;
+  const height = top + rows.length * rowH + gapExtra + 6;
+  const nameW = narrow ? 150 : 214, rightW = narrow ? 64 : 92;
+  // "Shai Gilgeous-Alexander" → "S. Gilgeous-Alexander" so long names clear the bars
+  const shortName = n => (n.length > 18 ? `${n[0]}. ${n.split(" ").slice(1).join(" ")}` : n);
+  const x = d3.scaleLinear([0, 100], [nameW, width - rightW]);
+  const yOf = (s, i) => top + i * rowH + rowH / 2 + (s === extra ? gapExtra : 0);
+
+  // Keep the svg between draws so rows animate to their new places; rebuild on resize.
+  let svg = fig.select("svg");
+  if (svg.empty() || +svg.attr("data-w") !== width) {
+    fig.selectAll("*").remove();
+    svg = fig.append("svg").attr("data-w", width);
+    svg.append("g").attr("class", "b-axis");
+    svg.append("g").attr("class", "b-rows");
+  }
+  svg.attr("viewBox", [0, 0, width, height]);
+  const t = svg.transition().duration(650).ease(d3.easeCubicInOut);
+
+  // Header and grid
+  const ax = svg.select(".b-axis");
+  ax.selectAll("*").remove();
+  for (const v of narrow ? [0, 50, 100] : [0, 25, 50, 75, 100]) {
+    ax.append("line").attr("class", "b-grid").attr("x1", x(v)).attr("x2", x(v))
+      .attr("y1", top - 4).attr("y2", height - 4);
+    ax.append("text").attr("class", "guide-label").attr("x", x(v)).attr("y", top - 10)
+      .attr("text-anchor", v === 0 ? "start" : v === 100 && narrow ? "end" : "middle")
+      .text(v === 0 && !narrow ? "Score 0" : v);
+  }
+  ax.append("text").attr("class", "guide-label").attr("x", width - 4).attr("y", top - 10)
+    .attr("text-anchor", "end").text(narrow ? "vs. AST" : "vs. assists");
+  if (extra) {
+    const yy = top + BUILDER_TOP * rowH + gapExtra / 2 + 2;
+    ax.append("line").attr("class", "b-gap").attr("x1", 4).attr("x2", width - 4).attr("y1", yy).attr("y2", yy);
+  }
+
+  const rowSel = svg.select(".b-rows").selectAll("g.b-row").data(rows, s => s.d.PLAYER_ID).join(
+    enter => {
+      const g = enter.append("g").attr("class", "b-row").attr("opacity", 0)
+        .attr("transform", (s, i) => `translate(0,${yOf(s, i)})`);
+      g.append("rect").attr("class", "b-hit");
+      g.append("text").attr("class", "b-rank").attr("x", 4).attr("dy", "0.35em");
+      g.append("text").attr("class", "b-name").attr("x", 30).attr("dy", "0.35em");
+      g.append("g").attr("class", "b-segs");
+      g.append("text").attr("class", "b-score").attr("dy", "0.35em");
+      g.append("text").attr("class", "b-delta").attr("dy", "0.35em").attr("text-anchor", "end");
+      return g;
+    },
+    update => update,
+    exit => exit.transition(t).attr("opacity", 0).remove());
+
+  rowSel.classed("selected", s => s.d.PLAYER_ID === state.selected)
+    .on("click", (event, s) => selectPlayer(s.d.PLAYER_ID))
+    .on("mouseenter mousemove", (event, s) => showTip(event, `
+      <div class="tt-title">${s.d.PLAYER_NAME}</div>
+      <div class="tt-sub">#${s.rank} with these weights · #${s.astRank} in assists</div>
+      ${s.segs.map(g => row(`<span class="tt-swatch m${g.m.i}"></span>${g.m.label}`,
+        `${g.m.fmt(s.d[g.m.key])} · ${ordinal(Math.round(g.pct))} pct · +${d3.format(".0f")(g.x1 - g.x0)}`)).join("")}
+      ${row("Score", d3.format(".0f")(s.score))}`))
+    .on("mouseleave", hideTip);
+  rowSel.transition(t).attr("opacity", 1).attr("transform", (s, i) => `translate(0,${yOf(s, i)})`);
+
+  rowSel.select(".b-hit").attr("x", 0).attr("y", -rowH / 2).attr("width", width).attr("height", rowH);
+  rowSel.select(".b-rank").text(s => s.rank);
+  rowSel.select(".b-name").text(s => (narrow ? lastName(s.d.PLAYER_NAME) : shortName(s.d.PLAYER_NAME)))
+    .append("tspan").attr("class", "b-team").text(s => (narrow ? "" : ` ${s.d.TEAM_ABBREVIATION}`));
+  rowSel.select(".b-name").classed("narrow", narrow);
+  rowSel.select(".b-score").transition(t).attr("x", s => x(s.score) + 6).tween("text", function (s) {
+    const i = d3.interpolateNumber(+this.textContent || 0, s.score);
+    return u => { this.textContent = d3.format(".0f")(i(u)); };
+  });
+  rowSel.select(".b-delta").attr("x", width - 4)
+    .attr("class", s => `b-delta ${s.astRank > s.rank ? "up" : s.astRank < s.rank ? "down" : ""}`)
+    .text(s => (s.astRank === s.rank ? "=" : `${s.astRank > s.rank ? "▲" : "▼"} ${Math.abs(s.astRank - s.rank)}`));
+
+  rowSel.select(".b-segs").selectAll("rect").data(s => s.segs, g => g.m.key).join(
+    enter => enter.append("rect").attr("x", g => x(g.x0)).attr("width", 0),
+    update => update,
+    exit => exit.transition(t).attr("width", 0).remove())
+    .attr("class", g => `b-seg m${g.m.i}`).attr("y", -8).attr("height", 16)
+    .transition(t).attr("x", g => x(g.x0)).attr("width", g => Math.max(0, x(g.x1) - x(g.x0)));
+}
+
+/* ----------------------------------------------------------- viz 3: shot map */
+
+// Court geometry in feet, origin at the center of the hoop, y toward half court.
+const COURT = {
+  baseline: -5.25, halfcourt: 41.75, side: 25,
+  laneW: 8, ftY: 13.75, ftR: 6, raR: 4, arcR: 23.75, cornerX: 22,
+};
+COURT.cornerY = Math.sqrt(COURT.arcR ** 2 - COURT.cornerX ** 2);   // where the arc meets the corner lines
+
+// Zones, closest first. Rim attempts and corner 3s are the high-value looks.
+const ZONES = [
+  { key: "rim",    label: "At the rim (< 5 ft)" },
+  { key: "short",  label: "Short (5–14 ft)" },
+  { key: "mid",    label: "Long two (14 ft+)" },
+  { key: "corner", label: "Corner 3" },
+  { key: "above",  label: "Above-the-break 3" },
+];
+function zoneOf([x, y, v]) {
+  if (v === 3) return y <= COURT.cornerY ? "corner" : "above";
+  const d = Math.hypot(x, y);
+  return d < 5 ? "rim" : d < 14 ? "short" : "mid";
+}
+const zoneShare = shots => {
+  const c = d3.rollup(shots, v => v.length, zoneOf);
+  return new Map(ZONES.map(z => [z.key, (c.get(z.key) || 0) / (shots.length || 1)]));
+};
+
+let shotData = null;    // { meta, shooters, passers }
+let leagueZones = null;
+
+function initShotControls() {
+  const opts = Object.keys(shotData.passers)
+    .map(Number).filter(id => byId.has(id))
+    .map(id => byId.get(id))
+    .sort((a, b) => d3.ascending(a.PLAYER_NAME, b.PLAYER_NAME));
+  d3.select("#shot-passer").selectAll("option").data(opts).join("option")
+    .attr("value", d => d.PLAYER_ID).text(d => `${d.PLAYER_NAME} (${d.TEAM_ABBREVIATION})`);
+  d3.select("#shot-passer").on("change", function () { selectPlayer(Number(this.value)); });
+  leagueZones = zoneShare(Object.values(shotData.passers).flat());
+}
+
+function drawShotMap() {
+  const fig = d3.select("#shot-chart");
+  const notes = d3.select("#shot-notes");
+  fig.selectAll("*").remove();
+  const p = byId.get(state.selected);
+  const shots = shotData.passers[String(state.selected)] ?? [];
+  d3.select("#shot-passer").property("value", shots.length ? state.selected : "");
+  if (!p || !shots.length) {
+    fig.html(`<div class="empty">No assisted baskets on record for ${p ? p.PLAYER_NAME : "this player"}.</div>`);
+    notes.html("<p>Pick a passer to see where their assists lead.</p>");
+    return;
+  }
+  if (!shots.some(s => s[3] === state.shotReceiver)) state.shotReceiver = null;
+
+  // Legend: two series (2 vs 3 points), on the page's blue/orange slots
+  const sw = cls => `<svg width="12" height="12"><circle cx="6" cy="6" r="4.5" class="shot ${cls}"/></svg>`;
+  fig.append("div").attr("class", "chart-legend").html(`
+    <span>${sw("two")} 2-pointer</span><span>${sw("three")} 3-pointer</span>`);
+
+  // Half court is 50 ft wide by 47 ft deep; keep it to scale.
+  const width = Math.max(300, Math.min(fig.node().clientWidth - 16, 620));
+  const pad = 10;
+  const s = d3.scaleLinear([-COURT.side, COURT.side], [pad, width - pad]);
+  const k = s(1) - s(0);                                   // px per foot
+  const height = Math.round((COURT.halfcourt - COURT.baseline) * k + 2 * pad);
+  const Y = y => pad + (y - COURT.baseline) * k;           // hoop at the top
+  const X = x => s(x);
+
+  const svg = fig.append("svg").attr("viewBox", [0, 0, width, height])
+    .attr("class", "court-svg").style("max-width", `${width}px`);
+
+  // Court lines
+  const c = svg.append("g").attr("class", "court");
+  const ring = (r, a0, a1) => d3.arc()({ innerRadius: r * k, outerRadius: r * k, startAngle: a0, endAngle: a1 });
+  const three = d3.path();
+  three.moveTo(X(-COURT.cornerX), Y(COURT.baseline));
+  three.lineTo(X(-COURT.cornerX), Y(COURT.cornerY));
+  three.arc(X(0), Y(0), COURT.arcR * k,
+    Math.atan2(COURT.cornerY, -COURT.cornerX), Math.atan2(COURT.cornerY, COURT.cornerX), true);
+  three.lineTo(X(COURT.cornerX), Y(COURT.baseline));
+  c.append("rect").attr("x", X(-COURT.side)).attr("y", Y(COURT.baseline))
+    .attr("width", 2 * COURT.side * k).attr("height", (COURT.halfcourt - COURT.baseline) * k);
+  c.append("path").attr("d", three.toString());
+  c.append("rect").attr("x", X(-COURT.laneW)).attr("y", Y(COURT.baseline))
+    .attr("width", 2 * COURT.laneW * k).attr("height", (COURT.ftY - COURT.baseline) * k);
+  c.append("path").attr("d", ring(COURT.ftR, Math.PI / 2, 1.5 * Math.PI))
+    .attr("transform", `translate(${X(0)},${Y(COURT.ftY)})`);
+  c.append("path").attr("d", ring(COURT.raR, Math.PI / 2, 1.5 * Math.PI))
+    .attr("transform", `translate(${X(0)},${Y(0)})`);
+  c.append("path").attr("d", ring(6, -Math.PI / 2, Math.PI / 2))
+    .attr("transform", `translate(${X(0)},${Y(COURT.halfcourt)})`);
+  c.append("line").attr("x1", X(-3)).attr("x2", X(3)).attr("y1", Y(-1.25)).attr("y2", Y(-1.25));
+  c.append("circle").attr("class", "hoop").attr("cx", X(0)).attr("cy", Y(0)).attr("r", 0.75 * k);
+
+  // Shots: the picked receiver's on top, everyone else's faded.
+  // Shots past half court are clamped to the edge so heaves still show.
+  const r = Math.max(2.5, Math.min(4.5, 1500 / shots.length));
+  const R = state.shotReceiver;
+  const ordered = shots.slice().sort((a, b) => (a[3] === R) - (b[3] === R));
+  svg.append("g").selectAll("circle").data(ordered).join("circle")
+    .attr("class", d => `shot ${d[2] === 3 ? "three" : "two"}${R != null && d[3] !== R ? " faded" : ""}`)
+    .attr("cx", d => X(Math.max(-COURT.side, Math.min(COURT.side, d[0]))))
+    .attr("cy", d => Y(Math.min(COURT.halfcourt, d[1])))
+    .attr("r", r)
+    .on("mouseenter", (event, d) => showTip(event, `
+      <div class="tt-title">${shotData.shooters[d[3]].name}</div>
+      <div class="tt-sub">${d[2]}-pointer, assisted by ${lastName(p.PLAYER_NAME)}</div>
+      ${row("Distance", `${Math.round(Math.hypot(d[0], d[1]))} ft`)}
+      ${row("Zone", ZONES.find(z => z.key === zoneOf(d)).label)}`))
+    .on("mousemove", event => showTip(event, tooltip.html()))
+    .on("mouseleave", hideTip)
+    .on("click", (event, d) => { state.shotReceiver = d[3] === R ? null : d[3]; hideTip(); drawShotMap(); });
+
+  drawShotNotes(p, shots);
+}
+
+function drawShotNotes(p, shots) {
+  const notes = d3.select("#shot-notes");
+  const pct = d3.format(".0%");
+  const R = state.shotReceiver;
+  const view = R == null ? shots : shots.filter(s => s[3] === R);
+  const mine = zoneShare(view);
+  const pts = d3.sum(view, s => s[2]);
+  const maxShare = Math.max(...mine.values(), ...leagueZones.values());
+  const receivers = d3.rollups(shots, v => v.length, s => s[3])
+    .sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+  notes.html(`
+    <h4>${p.PLAYER_NAME}</h4>
+    <div class="team">${view.length} assisted baskets · ${pts} points${R != null ? ` to ${lastName(shotData.shooters[R].name)}` : ""}</div>
+    <h5>Where the shots came from</h5>
+    <div class="zone-bars"></div>
+    <p class="zone-key"><span class="zone-tick" aria-hidden="true"></span> League-wide share</p>
+    <h5>Favorite targets</h5>
+    <ol class="receiver-list"></ol>
+    ${R != null ? `<button type="button" class="link-btn" id="shot-clear">Show all teammates</button>` : ""}`);
+
+  const bar = notes.select(".zone-bars").selectAll("div").data(ZONES).join("div").attr("class", "zone-row");
+  bar.append("span").attr("class", "zone-label").text(z => z.label);
+  const track = bar.append("span").attr("class", "zone-track");
+  track.append("span").attr("class", "zone-fill").style("width", z => `${(mine.get(z.key) / maxShare) * 100}%`);
+  track.append("span").attr("class", "zone-tick")
+    .style("left", z => `${(leagueZones.get(z.key) / maxShare) * 100}%`)
+    .attr("title", z => `League: ${pct(leagueZones.get(z.key))}`);
+  bar.append("span").attr("class", "zone-val").text(z => pct(mine.get(z.key)));
+
+  notes.select(".receiver-list").selectAll("li").data(receivers).join("li")
+    .classed("active", ([id]) => id === R)
+    .append("button").attr("type", "button")
+    .on("click", (event, [id]) => { state.shotReceiver = id === R ? null : id; drawShotMap(); })
+    .html(([id, n]) => `<span>${shotData.shooters[id].name}</span><span>${n}</span>`);
+  notes.select("#shot-clear").on("click", () => { state.shotReceiver = null; drawShotMap(); });
+}
+
 /* ---------------------------------------------------------------- linking */
 
 function selectPlayer(id, { keepTeam = false } = {}) {
@@ -543,6 +908,8 @@ function selectPlayer(id, { keepTeam = false } = {}) {
   drawScatter();
   drawPlayerCard();
   if (Object.keys(networks).length) drawNetwork();
+  if (builder) drawBuilder();
+  if (shotData) drawShotMap();
 }
 
 const lastName = name => {
@@ -571,9 +938,10 @@ function fillPrimer() {
 /* ------------------------------------------------------------------- init */
 
 async function init() {
-  const [pData, nData] = await Promise.all([
+  const [pData, nData, sData] = await Promise.all([
     loadJSON("data/players.json"),
     loadJSON("data/networks.json"),
+    loadJSON("data/shots.json"),
   ]);
 
   if (!pData) {
@@ -602,12 +970,23 @@ async function init() {
   } else {
     showEmpty("#network-chart", "(networks.json is missing.)");
   }
+  initBuilder();
+  // The shot map is off the page for now; it draws only if its section is restored.
+  if (sData && document.querySelector("#shot-chart")) {
+    shotData = sData;
+    initShotControls();
+  }
   selectPlayer(state.selected);
 
   let t;
   window.addEventListener("resize", () => {
     clearTimeout(t);
-    t = setTimeout(() => { drawScatter(); if (Object.keys(networks).length) drawNetwork(); }, 150);
+    t = setTimeout(() => {
+      drawScatter();
+      if (Object.keys(networks).length) drawNetwork();
+      if (builder) drawBuilder();
+      if (shotData) drawShotMap();
+    }, 150);
   });
 }
 
