@@ -233,15 +233,32 @@
       </div>
     </section>
 
-    <!-- COMING NEXT ------------------------------------------------------->
-    <section class="prose roadmap">
-      <h2><span class="num">3</span> Coming next</h2>
-      <p>
-        Next we'll separate passing <em>volume</em> from passing <em>quality</em>, adjusting for
-        role and teammates' shooting, to see which players create the most good looks per
-        touch. The page will end with a "build your own playmaker" view where readers weight
-        the metrics themselves and see how the rankings change.
-      </p>
+    <!-- VIZ 3 ------------------------------------------------------------->
+    <section class="viz-section" id="builder">
+      <div class="prose">
+        <h2><span class="num">3</span> Build your own playmaker</h2>
+        <p>
+          So who is the best passer? It depends on what you value. Some stats measure
+          <strong>volume</strong>: how many chances a player creates. Others measure
+          <strong>quality</strong>: how much each pass is worth, and how rarely it goes wrong.
+          Set the weights yourself and watch the ranking change.
+        </p>
+        <p>
+          Each stat becomes a percentile, from 0 (worst) to 100 (best) among the
+          <span data-builder="pool">259</span> players who average at least 20 minutes. A player's
+          score is the weighted average, and each colored segment shows how much one stat adds.
+          The arrows compare each player's rank with their rank in plain assists.
+        </p>
+        <p class="hint">Start with a preset, then drag the sliders. Click a player to follow them through the page.</p>
+      </div>
+
+      <div class="viz-row">
+        <div class="viz-main">
+          <p class="builder-summary" id="builder-summary" aria-live="polite"></p>
+          <figure class="chart" id="builder-chart" aria-label="Ranking of players by the weighted passing score"></figure>
+        </div>
+        <aside class="card builder-weights" id="builder-weights" aria-label="Metric weights"></aside>
+      </div>
     </section>
 
     <!-- PROTOTYPE WRITE-UP ------------------------------------------------>
